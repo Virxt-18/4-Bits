@@ -1,25 +1,41 @@
 import { db } from "../firebase";
 import { collection, addDoc } from "firebase/firestore";
 
-// DO NOT CHANGE
-
 export const sendSOSAlert = async (alertData) => {
-  const sosRef = collection(db, "location");
-
   try {
-    const docRef = await addDoc(sosRef, alertData);
+    // 🔥 STEP 1: Send to ML backend
+    const mlRes = await fetch("/api/sos", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        message: alertData.message,
+      }),
+    });
 
-    return { success: true, docRef };
-
-  } catch (error) {
-    console.error('Error sending SOS alert:', error);
-
-    if (error instanceof TypeError) {
-      console.error('Network or CORS error:', error.message);
-    } else {
-      console.error('HTTP error:', error.message);
+    const mlData = await mlRes.json();
+    if (!mlRes.ok) {
+      throw new Error(mlData.error || `ML backend error (${mlRes.status})`);
     }
 
+    console.log("ML RESPONSE:", mlData);
+
+    // 🔥 STEP 2: Add ML results to alert
+    const enrichedData = {
+      ...alertData,
+      category: mlData.category,
+      severity: mlData.severity,
+      timestamp: new Date(),
+    };
+
+    // 🔥 STEP 3: Save to Firebase
+    const sosRef = collection(db, "location");
+    const docRef = await addDoc(sosRef, enrichedData);
+
+    return { success: true, docRef };
+  } catch (error) {
+    console.error("Error:", error);
     return { success: false, error: error.message };
   }
 };

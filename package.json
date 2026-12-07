@@ -4,7 +4,10 @@
   "version": "0.0.0",
   "type": "module",
   "scripts": {
-    "dev": "vite",
+    "dev": "node scripts/dev.mjs",
+    "dev:frontend": "vite",
+    "dev:backend": "node scripts/dev.mjs --backend-only",
+    "start": "node scripts/dev.mjs",
     "build": "vite build",
     "lint": "eslint .",
     "preview": "vite preview"

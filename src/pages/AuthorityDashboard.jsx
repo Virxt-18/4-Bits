@@ -22,6 +22,12 @@ import { io } from "socket.io-client";
 import SafetyMap from "../components/SafetyMap";
 import { useTranslation } from "react-i18next";
 
+const getSeverityColor = (severity) => {
+  if (severity === "high") return "red";
+  if (severity === "medium") return "orange";
+  return "yellow";
+};
+
 const AuthorityDashboard = () => {
   const { t } = useTranslation();
 
@@ -36,6 +42,7 @@ const AuthorityDashboard = () => {
   const [dataLoading, setDataLoading] = useState(false);
   const [notification, setNotification] = useState(null);
   const [socket, setSocket] = useState(null);
+  const [selectedAlert, setSelectedAlert] = useState(null);
 
   const sosRef = collection(db, "location");
 
@@ -76,68 +83,6 @@ const AuthorityDashboard = () => {
 
     return unsubscribe;
   }, [navigate]);
-
-  useEffect(() => {
-    if (role === "Authority") {
-      fetchData();
-      const interval = setInterval(() => {
-        console.log("🔄 Auto-refreshing alerts...");
-        fetchData();
-      }, 15000);
-
-      let newSocket;
-
-      try {
-        const socketUrl =
-          import.meta.env.VITE_API_BASE_URL || "http://localhost:5000";
-        console.log("Connecting to Socket.io at:", socketUrl);
-        console.log("🔌 Initializing Socket.io connection...");
-
-        newSocket = io(socketUrl, {
-          reconnection: true,
-          reconnectionDelay: 1000,
-          reconnectionDelayMax: 5000,
-          reconnectionAttempts: 5,
-          transports: ["websocket", "polling"],
-        });
-
-        newSocket.on("connect", () => {
-          console.log("✅ Socket.io connected:", newSocket.id);
-        });
-
-        newSocket.on("new-sos-alert", (data) => {
-          console.log("🚨 NEW SOS ALERT RECEIVED:", data);
-          setNotification(data);
-          fetchData();
-          setTimeout(() => setNotification(null), 5000);
-        });
-
-        newSocket.on("alert-resolved", (data) => {
-          console.log("✅ Alert resolved:", data);
-          fetchData();
-        });
-
-        newSocket.on("connect_error", (error) => {
-          console.error("❌ Socket connection error:", error);
-        });
-
-        newSocket.on("disconnect", () => {
-          console.log("❌ Socket disconnected");
-        });
-
-        setSocket(newSocket);
-      } catch (err) {
-        console.error("❌ Socket.io initialization error:", err);
-      }
-
-      return () => {
-        clearInterval(interval);
-        if (newSocket) {
-          newSocket.disconnect();
-        }
-      };
-    }
-  }, [role]);
 
   const handleLogout = async () => {
     try {
@@ -361,7 +306,11 @@ const AuthorityDashboard = () => {
             <MapPin className="w-7 h-7 text-red-500" />
             Safety Zone Map - Real-time Visualization
           </h3>
-          <SafetyMap alerts={alerts} reports={reports} />
+          <SafetyMap
+            alerts={alerts}
+            reports={reports}
+            setSelectedAlert={setSelectedAlert}
+          />
         </div>
 
         {/* Alerts and Reports Grid */}
@@ -388,7 +337,8 @@ const AuthorityDashboard = () => {
                   .map((alert) => (
                     <div
                       key={alert._id}
-                      className="bg-red-900/20 border border-red-500/30 rounded-lg p-3 hover:bg-red-900/30 transition"
+                      onClick={() => setSelectedAlert(alert)}
+                      className="bg-red-900/20 border border-red-500/30 rounded-lg p-3 hover:bg-red-900/30 transition cursor-pointer"
                     >
                       <div className="flex items-start justify-between mb-2">
                         <span className="font-semibold text-red-300">
@@ -509,6 +459,40 @@ const AuthorityDashboard = () => {
           </div>
         </div>
       </div>
+      {selectedAlert && (
+        <div className="fixed inset-0 z-9999 flex items-center justify-center">
+          <div
+            className="absolute inset-0 bg-black/60"
+            onClick={() => setSelectedAlert(null)}
+          />
+
+          <div className="relative bg-[rgba(8,12,22,0.98)] border border-red-500/40 rounded-xl p-6 w-[90%] max-w-md z-10">
+            <h3 className="text-xl font-bold text-red-400 mb-3">
+              🚨 SOS Details
+            </h3>
+
+            <p>
+              <b>Email:</b> {selectedAlert.email}
+            </p>
+            <p>
+              <b>Message:</b> {selectedAlert.message}
+            </p>
+            <p>
+              <b>Type:</b> {selectedAlert.category}
+            </p>
+            <p>
+              <b>Severity:</b> {selectedAlert.severity}
+            </p>
+
+            <button
+              onClick={() => setSelectedAlert(null)}
+              className="mt-4 bg-red-600 px-4 py-2 rounded"
+            >
+              Close
+            </button>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

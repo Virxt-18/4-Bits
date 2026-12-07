@@ -2,18 +2,39 @@ import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { signOut } from "firebase/auth";
 import { auth, db } from "../firebase";
-import { LogOut, User, MapPin, Navigation, CreditCard, Copy, Check, AlertTriangle, Flag } from "lucide-react";
+import {
+  LogOut,
+  User,
+  MapPin,
+  Navigation,
+  CreditCard,
+  Copy,
+  Check,
+  AlertTriangle,
+  Flag,
+} from "lucide-react";
 import { MapContainer, TileLayer, Marker, Popup, useMap } from "react-leaflet";
 import L from "leaflet";
-import { doc, getDoc, setDoc, serverTimestamp, collection } from "firebase/firestore";
+import {
+  doc,
+  getDoc,
+  setDoc,
+  serverTimestamp,
+  collection,
+} from "firebase/firestore";
 import { sendSOSAlert } from "../api/sosAlert";
 import { submitReport } from "../api/reportAlert";
+import { useTranslation } from "react-i18next";
+
 // Fix for default marker icon
 delete L.Icon.Default.prototype._getIconUrl;
 L.Icon.Default.mergeOptions({
-  iconRetinaUrl: "https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/images/marker-icon-2x.png",
-  iconUrl: "https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/images/marker-icon.png",
-  shadowUrl: "https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/images/marker-shadow.png",
+  iconRetinaUrl:
+    "https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/images/marker-icon-2x.png",
+  iconUrl:
+    "https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/images/marker-icon.png",
+  shadowUrl:
+    "https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/images/marker-shadow.png",
 });
 
 // Component to update map center
@@ -31,7 +52,11 @@ function MapUpdater({ center }) {
 function FieldRow({ label, value, loading, copyable }) {
   const [copied, setCopied] = useState(false);
 
-  const displayValue = loading ? "…" : (value && String(value).trim().length ? value : "Not provided");
+  const displayValue = loading
+    ? "…"
+    : value && String(value).trim().length
+      ? value
+      : "Not provided";
 
   const onCopy = async () => {
     try {
@@ -57,7 +82,11 @@ function FieldRow({ label, value, loading, copyable }) {
           className="ml-auto inline-flex items-center gap-1 text-[rgba(18,211,166,1)] hover:text-[rgba(18,211,166,0.8)] transition"
           title="Copy"
         >
-          {copied ? <Check className="w-4 h-4" /> : <Copy className="w-4 h-4" />}
+          {copied ? (
+            <Check className="w-4 h-4" />
+          ) : (
+            <Copy className="w-4 h-4" />
+          )}
         </button>
       )}
     </div>
@@ -65,6 +94,7 @@ function FieldRow({ label, value, loading, copyable }) {
 }
 
 const Dashboard = () => {
+  const { t } = useTranslation();
   const navigate = useNavigate();
   const [user, setUser] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -82,7 +112,13 @@ const Dashboard = () => {
   const [reportSending, setReportSending] = useState(false);
   const [reportError, setReportError] = useState("");
   const [reportSuccess, setReportSuccess] = useState(false);
-  const [reportForm, setReportForm] = useState({ title: '', description: '', category: 'general' });
+  const [reportForm, setReportForm] = useState({
+    title: "",
+    description: "",
+    category: "general",
+  });
+
+  const [message, setMessage] = useState("");
 
   const sosRef = collection(db, "location");
 
@@ -103,7 +139,9 @@ const Dashboard = () => {
               console.log("Profile data loaded:", profileData);
               setProfile(profileData);
             } else {
-              console.log("No profile document found for user, creating a basic profile stub");
+              console.log(
+                "No profile document found for user, creating a basic profile stub",
+              );
               const stub = {
                 email: currentUser.email || "",
                 name: currentUser.displayName || "",
@@ -111,7 +149,9 @@ const Dashboard = () => {
                 idDocumentUrl: "",
               };
               try {
-                await setDoc(doc(db, "users", currentUser.uid), stub, { merge: true });
+                await setDoc(doc(db, "users", currentUser.uid), stub, {
+                  merge: true,
+                });
                 setProfile(stub);
               } catch (writeErr) {
                 console.error("Failed to create profile stub:", writeErr);
@@ -145,9 +185,11 @@ const Dashboard = () => {
         setError("");
       },
       (err) => {
-        setError("Unable to retrieve your location. Please enable location services.");
+        setError(
+          "Unable to retrieve your location. Please enable location services.",
+        );
         console.error("Geolocation error:", err);
-      }
+      },
     );
   };
 
@@ -167,7 +209,7 @@ const Dashboard = () => {
         setError("Error tracking location: " + err.message);
         console.error("Tracking error:", err);
       },
-      { enableHighAccuracy: true, maximumAge: 0, timeout: 5000 }
+      { enableHighAccuracy: true, maximumAge: 0, timeout: 5000 },
     );
 
     setWatchId(id);
@@ -193,35 +235,36 @@ const Dashboard = () => {
   };
 
   const sendSOS = async () => {
-    console.log(user)
+    console.log(user);
     if (!user) {
       console.error("No user found");
       setSosError("User not authenticated");
       return;
     }
-    
+
     console.log("Sending SOS alert to MongoDB...");
     setSosSending(true);
     setSosError("");
     setSosSuccess(false);
-    
+
     try {
       const alertData = {
         uid: user.uid,
         email: user.email || null,
+        message: message, // 🔥 ADD THIS LINE
         latlon: location ? `${location[0]}:${location[1]}` : null,
         time: serverTimestamp(),
-        status: "active"
+        status: "active",
       };
-      
+
       console.log("Alert data:", alertData);
       const result = await sendSOSAlert(alertData);
-      
+
       if (result.success) {
         console.log("SOS alert sent successfully:", result.data);
         setSosSuccess(true);
         setSosOpen(false);
-        
+
         // Clear success message after 5 seconds
         setTimeout(() => setSosSuccess(false), 5000);
       } else {
@@ -241,17 +284,17 @@ const Dashboard = () => {
       setReportError("User not authenticated");
       return;
     }
-    
+
     if (!reportForm.title.trim()) {
       setReportError("Report title is required");
       return;
     }
-    
+
     console.log("Submitting report to MongoDB...");
     setReportSending(true);
     setReportError("");
     setReportSuccess(false);
-    
+
     try {
       const reportData = {
         uid: user.uid,
@@ -261,16 +304,16 @@ const Dashboard = () => {
         category: reportForm.category,
         location: location ? { lat: location[0], lng: location[1] } : null,
       };
-      
+
       console.log("Report data:", reportData);
       const result = await submitReport(reportData);
-      
+
       if (result.success) {
         console.log("Report submitted successfully:", result.data);
         setReportSuccess(true);
         setReportOpen(false);
-        setReportForm({ title: '', description: '', category: 'general' });
-        
+        setReportForm({ title: "", description: "", category: "general" });
+
         // Clear success message after 5 seconds
         setTimeout(() => setReportSuccess(false), 5000);
       } else {
@@ -287,7 +330,7 @@ const Dashboard = () => {
   if (loading) {
     return (
       <div className="min-h-screen bg-[rgba(2,16,42,1)] flex items-center justify-center">
-        <div className="text-white text-2xl">Loading...</div>
+        <div className="text-white text-2xl">{t("loading")}...</div>
       </div>
     );
   }
@@ -296,37 +339,45 @@ const Dashboard = () => {
     <div className="min-h-screen bg-[rgba(2,16,42,1)] text-white py-8 px-4">
       <div className="max-w-6xl mx-auto">
         <div className="flex justify-between items-center mb-12">
-          <h1 className="text-4xl font-bold">Dashboard</h1>
+          <h1 className="text-4xl font-bold">{t("dashboard")}</h1>
           <div className="flex items-center gap-3 z-9999">
             <button
               type="button"
-              onClick={() => { setReportOpen(true); setReportError(""); setReportSuccess(false); }}
+              onClick={() => {
+                setReportOpen(true);
+                setReportError("");
+                setReportSuccess(false);
+              }}
               className="flex items-center gap-2 bg-orange-600 hover:bg-orange-700 px-6 py-3 rounded-lg transition font-semibold"
               title="Submit Report"
             >
-              <Flag className="w-5 h-5" /> Report
+              <Flag className="w-5 h-5" /> {t("report")}
             </button>
             <button
               type="button"
-              onClick={() => { setSosOpen(true); setSosError(""); setSosSuccess(false); }}
+              onClick={() => {
+                setSosOpen(true);
+                setSosError("");
+                setSosSuccess(false);
+              }}
               className="flex items-center gap-2 bg-red-700 hover:bg-red-800 px-6 py-3 rounded-lg transition shadow-[0_0_20px_rgba(239,68,68,0.4)] font-semibold"
               title="Send SOS Alert"
             >
-              <AlertTriangle className="w-5 h-5" /> SOS Alert
+              <AlertTriangle className="w-5 h-5" /> {t("sosa")}
             </button>
             <button
               onClick={handleLogout}
               className="flex items-center gap-2 bg-gray-700 hover:bg-gray-800 px-6 py-3 rounded-lg transition"
             >
               <LogOut className="w-5 h-5" />
-              Logout
+              {t("logout")}
             </button>
           </div>
         </div>
 
         {sosSuccess && (
           <div className="bg-green-500/15 border border-green-500 text-green-400 px-4 py-3 rounded-lg mb-6">
-            SOS alert sent successfully.
+            {t("sosass")}
           </div>
         )}
         {sosError && (
@@ -336,7 +387,7 @@ const Dashboard = () => {
         )}
         {reportSuccess && (
           <div className="bg-green-500/15 border border-green-500 text-green-400 px-4 py-3 rounded-lg mb-6">
-            Report submitted successfully.
+            {t("rss")}
           </div>
         )}
         {reportError && (
@@ -351,6 +402,8 @@ const Dashboard = () => {
           onConfirm={sendSOS}
           sending={sosSending}
           hasLocation={!!location}
+          message={message}
+          setMessage={setMessage}
         />
 
         <ReportModal
@@ -386,11 +439,20 @@ const Dashboard = () => {
               <div className="bg-[rgba(18,211,166,0.1)] border border-[rgba(18,211,166,0.3)] rounded-lg p-4">
                 <p className="text-gray-400 text-xs mb-2">User ID</p>
                 <div className="flex items-center gap-2">
-                  <p className="text-white font-mono text-sm break-all" title={user?.uid}>{user?.uid}</p>
+                  <p
+                    className="text-white font-mono text-sm break-all"
+                    title={user?.uid}
+                  >
+                    {user?.uid}
+                  </p>
                   {user?.uid && (
                     <button
                       type="button"
-                      onClick={async () => { try { await navigator.clipboard.writeText(user.uid); } catch {} }}
+                      onClick={async () => {
+                        try {
+                          await navigator.clipboard.writeText(user.uid);
+                        } catch {}
+                      }}
                       className="inline-flex items-center gap-1 text-[rgba(18,211,166,1)] hover:text-[rgba(18,211,166,0.8)] transition"
                       title="Copy User ID"
                     >
@@ -403,22 +465,47 @@ const Dashboard = () => {
 
             {/* Personal Information */}
             <div className="border-t border-[rgba(18,211,166,0.2)] pt-6 mt-6">
-              <h3 className="text-lg font-semibold mb-4">Personal Information</h3>
+              <h3 className="text-lg font-semibold mb-4">{t("pi")}</h3>
               {profileLoading ? (
-                <div className="text-gray-400 text-sm">Loading profile...</div>
+                <div className="text-gray-400 text-sm">{t("lp")}...</div>
               ) : (
                 <div className="space-y-3 text-sm">
                   {!profile && (
                     <div className="bg-yellow-500/15 border border-yellow-500 text-yellow-400 px-4 py-3 rounded-lg text-sm">
-                      <p className="font-semibold mb-1">Profile Not Found in Firestore</p>
-                      <p className="text-xs text-yellow-200">Showing account fallbacks. Please re-register to save full details.</p>
+                      <p className="font-semibold mb-1">{t("pnff")}</p>
+                      <p className="text-xs text-yellow-200">
+                        {t("dimagkharab")}
+                      </p>
                     </div>
                   )}
-                  <FieldRow label="Name" value={profile?.name || user?.displayName} loading={profileLoading} copyable />
-                  <FieldRow label="Email" value={user?.email} loading={false} copyable />
-                  <FieldRow label="Phone" value={profile?.phone || user?.phoneNumber} loading={profileLoading} copyable />
-                  <FieldRow label="Nationality" value={profile?.nationality} loading={profileLoading} />
-                  <FieldRow label="Destination" value={profile?.destination} loading={profileLoading} />
+                  <FieldRow
+                    label="Name"
+                    value={profile?.name || user?.displayName}
+                    loading={profileLoading}
+                    copyable
+                  />
+                  <FieldRow
+                    label="Email"
+                    value={user?.email}
+                    loading={false}
+                    copyable
+                  />
+                  <FieldRow
+                    label="Phone"
+                    value={profile?.phone || user?.phoneNumber}
+                    loading={profileLoading}
+                    copyable
+                  />
+                  <FieldRow
+                    label="Nationality"
+                    value={profile?.nationality}
+                    loading={profileLoading}
+                  />
+                  <FieldRow
+                    label="Destination"
+                    value={profile?.destination}
+                    loading={profileLoading}
+                  />
                 </div>
               )}
             </div>
@@ -430,13 +517,22 @@ const Dashboard = () => {
                 ID Information
               </h3>
               {profileLoading ? (
-                <div className="text-gray-400 text-sm">Loading ID info...</div>
+                <div className="text-gray-400 text-sm">{t("lii")}...</div>
               ) : !profile ? (
-                <div className="text-gray-400 text-sm">No profile data available</div>
+                <div className="text-gray-400 text-sm">{t("npda")}</div>
               ) : (
                 <div className="space-y-3 text-sm">
-                  <FieldRow label="ID Type" value={profile?.idType} loading={profileLoading} />
-                  <FieldRow label="ID Number" value={profile?.idNumber} loading={profileLoading} copyable />
+                  <FieldRow
+                    label="ID Type"
+                    value={profile?.idType}
+                    loading={profileLoading}
+                  />
+                  <FieldRow
+                    label="ID Number"
+                    value={profile?.idNumber}
+                    loading={profileLoading}
+                    copyable
+                  />
                   {profile?.idDocumentUrl ? (
                     <a
                       href={profile.idDocumentUrl}
@@ -444,10 +540,10 @@ const Dashboard = () => {
                       rel="noreferrer"
                       className="block text-center bg-[rgba(18,211,166,0.2)] hover:bg-[rgba(18,211,166,0.3)] text-[rgba(18,211,166,1)] font-semibold py-2 px-4 rounded-lg transition"
                     >
-                      View Uploaded ID Document
+                      {t("vuid")}
                     </a>
                   ) : (
-                    <div className="text-xs text-gray-400">No ID document uploaded</div>
+                    <div className="text-xs text-gray-400">{t("nidu")}</div>
                   )}
                 </div>
               )}
@@ -457,14 +553,14 @@ const Dashboard = () => {
             <div className="border-t border-[rgba(18,211,166,0.2)] pt-6 mt-6">
               <h3 className="text-lg font-semibold mb-4 flex items-center gap-2">
                 <Navigation className="w-5 h-5 text-[rgba(18,211,166,1)]" />
-                GPS Tracking
+                {t("gpst")}
               </h3>
               <div className="space-y-3">
                 <button
                   onClick={requestLocation}
                   className="w-full bg-[rgba(18,211,166,0.2)] hover:bg-[rgba(18,211,166,0.3)] text-[rgba(18,211,166,1)] font-semibold py-2 px-4 rounded-lg transition"
                 >
-                  Get Current Location
+                  {t("gcl")}
                 </button>
                 <button
                   onClick={tracking ? stopTracking : startTracking}
@@ -480,12 +576,14 @@ const Dashboard = () => {
 
               {location && (
                 <div className="mt-4 bg-[rgba(18,211,166,0.1)] border border-[rgba(18,211,166,0.3)] rounded-lg p-3 text-sm">
-                  <p className="text-gray-400 mb-2">Current Location:</p>
+                  <p className="text-gray-400 mb-2">{t("curl")}</p>
                   <p className="text-white font-mono">
                     {location[0].toFixed(6)}, {location[1].toFixed(6)}
                   </p>
                   {tracking && (
-                    <p className="text-green-400 text-xs mt-2 animate-pulse">● Live Tracking</p>
+                    <p className="text-green-400 text-xs mt-2 animate-pulse">
+                      ● {t("lt")}
+                    </p>
                   )}
                 </div>
               )}
@@ -496,7 +594,7 @@ const Dashboard = () => {
           <div className="lg:col-span-2 bg-[rgba(8,12,22,0.95)] border border-[rgba(18,211,166,0.3)] rounded-2xl p-6 shadow-[0_0_30px_rgba(18,211,166,0.2)]">
             <h3 className="text-xl font-semibold mb-4 flex items-center gap-2">
               <MapPin className="w-5 h-5 text-[rgba(18,211,166,1)]" />
-              Live Map
+              {t("lm")}
             </h3>
             {location ? (
               <div className="h-96 rounded-lg overflow-hidden border border-[rgba(18,211,166,0.2)]">
@@ -513,7 +611,7 @@ const Dashboard = () => {
                   <Marker position={location}>
                     <Popup>
                       <div className="text-sm">
-                        <p className="font-semibold">Your Location</p>
+                        <p className="font-semibold">{t("yl")}</p>
                         <p className="text-xs text-gray-600">
                           {location[0].toFixed(6)}, {location[1].toFixed(6)}
                         </p>
@@ -525,7 +623,7 @@ const Dashboard = () => {
               </div>
             ) : (
               <div className="h-96 rounded-lg bg-[rgba(2,16,42,0.8)] border border-[rgba(18,211,166,0.2)] flex items-center justify-center">
-                <p className="text-gray-400">Enable location to view map</p>
+                <p className="text-gray-400">{t("enableloc")}</p>
               </div>
             )}
           </div>
@@ -533,21 +631,25 @@ const Dashboard = () => {
 
         {/* Additional Info */}
         <div className="mt-6 bg-[rgba(8,12,22,0.95)] border border-[rgba(18,211,166,0.3)] rounded-2xl p-8 shadow-[0_0_30px_rgba(18,211,166,0.2)]">
-          <h3 className="text-xl font-semibold mb-4">About Your Digital Tourist ID</h3>
-          <p className="text-gray-300 mb-4">
-            Your Digital Tourist ID provides secure access to tourism features and location tracking. Use the GPS tracking feature to share your location with authorities if needed.
-          </p>
+          <h3 className="text-xl font-semibold mb-4">{t("aydti")}</h3>
+          <p className="text-gray-300 mb-4">{t("thakgya")}</p>
           <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
             <div className="bg-[rgba(18,211,166,0.1)] border border-[rgba(18,211,166,0.3)] rounded-lg p-4">
-              <h4 className="font-semibold text-[rgba(18,211,166,1)] mb-2">Status</h4>
-              <p className="text-gray-300">Active & Verified</p>
+              <h4 className="font-semibold text-[rgba(18,211,166,1)] mb-2">
+                {t("status")}
+              </h4>
+              <p className="text-gray-300">{t("anv")}</p>
             </div>
             <div className="bg-[rgba(18,211,166,0.1)] border border-[rgba(18,211,166,0.3)] rounded-lg p-4">
-              <h4 className="font-semibold text-[rgba(18,211,166,1)] mb-2">Registered Email</h4>
+              <h4 className="font-semibold text-[rgba(18,211,166,1)] mb-2">
+                {t("regmail")}
+              </h4>
               <p className="text-gray-300 break-all">{user?.email}</p>
             </div>
             <div className="bg-[rgba(18,211,166,0.1)] border border-[rgba(18,211,166,0.3)] rounded-lg p-4">
-              <h4 className="font-semibold text-[rgba(18,211,166,1)] mb-2">Last Updated</h4>
+              <h4 className="font-semibold text-[rgba(18,211,166,1)] mb-2">
+                {t("lu")}
+              </h4>
               <p className="text-gray-300">{new Date().toLocaleDateString()}</p>
             </div>
           </div>
@@ -558,7 +660,15 @@ const Dashboard = () => {
 };
 
 // Lightweight modal component for SOS confirmation
-const SosModal = ({ open, onClose, onConfirm, sending, hasLocation }) => {
+const SosModal = ({
+  open,
+  onClose,
+  onConfirm,
+  sending,
+  hasLocation,
+  message,
+  setMessage,
+}) => {
   if (!open) return null;
   return (
     <div className="fixed inset-0 z-9999 flex items-center justify-center">
@@ -569,8 +679,17 @@ const SosModal = ({ open, onClose, onConfirm, sending, hasLocation }) => {
           <h4 className="text-lg font-semibold">Confirm SOS Alert</h4>
         </div>
         <p className="text-gray-300 mb-4">
-          This will send an emergency alert with your account details{hasLocation ? " and current location" : ""}. Only use this if you are in danger.
+          This will send an emergency alert with your account details
+          {hasLocation ? " and current location" : ""}. Only use this if you are
+          in danger.
         </p>
+
+        <textarea
+          placeholder="Describe your emergency..."
+          value={message}
+          onChange={(e) => setMessage(e.target.value)}
+          className="w-full p-2 mb-4 rounded bg-gray-800 text-white"
+        />
         <div className="flex justify-end gap-3">
           <button
             type="button"
@@ -595,7 +714,14 @@ const SosModal = ({ open, onClose, onConfirm, sending, hasLocation }) => {
 };
 
 // Report submission modal component
-const ReportModal = ({ open, onClose, onConfirm, sending, formData, setFormData }) => {
+const ReportModal = ({
+  open,
+  onClose,
+  onConfirm,
+  sending,
+  formData,
+  setFormData,
+}) => {
   if (!open) return null;
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center">
@@ -605,25 +731,31 @@ const ReportModal = ({ open, onClose, onConfirm, sending, formData, setFormData 
           <Flag className="w-5 h-5" />
           <h4 className="text-lg font-semibold">Submit Report</h4>
         </div>
-        
+
         <div className="space-y-4">
           <div>
-            <label className="block text-gray-300 text-sm mb-2">Report Title *</label>
+            <label className="block text-gray-300 text-sm mb-2">
+              Report Title *
+            </label>
             <input
               type="text"
               placeholder="Brief title of your report"
               value={formData.title}
-              onChange={(e) => setFormData({ ...formData, title: e.target.value })}
+              onChange={(e) =>
+                setFormData({ ...formData, title: e.target.value })
+              }
               disabled={sending}
               className="w-full bg-[rgba(2,16,42,0.8)] border border-[rgba(18,211,166,0.3)] rounded-lg px-3 py-2 text-white placeholder-gray-500 focus:outline-none focus:border-[rgba(18,211,166,0.6)]"
             />
           </div>
-          
+
           <div>
             <label className="block text-gray-300 text-sm mb-2">Category</label>
             <select
               value={formData.category}
-              onChange={(e) => setFormData({ ...formData, category: e.target.value })}
+              onChange={(e) =>
+                setFormData({ ...formData, category: e.target.value })
+              }
               disabled={sending}
               className="w-full bg-[rgba(2,16,42,0.8)] border border-[rgba(18,211,166,0.3)] rounded-lg px-3 py-2 text-white focus:outline-none focus:border-[rgba(18,211,166,0.6)]"
             >
@@ -634,20 +766,24 @@ const ReportModal = ({ open, onClose, onConfirm, sending, formData, setFormData 
               <option value="other">Other</option>
             </select>
           </div>
-          
+
           <div>
-            <label className="block text-gray-300 text-sm mb-2">Description</label>
+            <label className="block text-gray-300 text-sm mb-2">
+              Description
+            </label>
             <textarea
               placeholder="Describe your report in detail..."
               value={formData.description}
-              onChange={(e) => setFormData({ ...formData, description: e.target.value })}
+              onChange={(e) =>
+                setFormData({ ...formData, description: e.target.value })
+              }
               disabled={sending}
               rows={4}
               className="w-full bg-[rgba(2,16,42,0.8)] border border-[rgba(18,211,166,0.3)] rounded-lg px-3 py-2 text-white placeholder-gray-500 focus:outline-none focus:border-[rgba(18,211,166,0.6)] resize-none"
             />
           </div>
         </div>
-        
+
         <div className="flex justify-end gap-3 mt-6">
           <button
             type="button"

@@ -1,0 +1,36 @@
+text,label,severity
+someone is following me,police,high
+a man is chasing me,police,high
+i feel unsafe here,police,medium
+someone stole my bag,police,medium
+there is a fight going on,police,high
+
+i am bleeding badly,medical,high
+i fainted help me,medical,high
+i feel dizzy,medical,medium
+i have fever,medical,low
+someone collapsed here,medical,high
+
+there is fire in building,fire,high
+smoke everywhere,fire,high
+small fire in kitchen,fire,medium
+burning smell coming,fire,low
+flames spreading fast,fire,high
+
+area flooded completely,ndrf,high
+people stuck in flood,ndrf,high
+water level rising,ndrf,medium
+minor waterlogging,ndrf,low
+landslide happened,ndrf,high
+
+street light not working,other_authority,low
+road damaged badly,other_authority,medium
+electricity not working,other_authority,medium
+drain blocked,other_authority,low
+water leakage here,other_authority,low
+
+help me please,general_emergency,medium
+urgent help needed,general_emergency,high
+i am in danger,general_emergency,high
+need assistance,general_emergency,medium
+something is wrong,general_emergency,low
