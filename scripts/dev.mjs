@@ -61,7 +61,7 @@ function findPython() {
   for (const candidate of candidates) {
     const depCheck = spawnSync(
       candidate.cmd,
-      [...candidate.args, "-c", "import flask, joblib, sklearn"],
+      [...candidate.args, "-c", "import flask, flask_cors"],
       { stdio: "ignore", timeout: 30000 }
     );
     if (depCheck.status === 0) {

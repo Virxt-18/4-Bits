@@ -1,5 +1,8 @@
+import json
+import math
 import os
-import joblib
+import re
+from collections import Counter
 from flask import Flask, request, jsonify
 from flask_cors import CORS
 
@@ -12,30 +15,61 @@ app = Flask(__name__)
 CORS(app)
 
 # -------------------------
-# Load Model + Vectorizer
+# Load Model Weights (Pure-Python TF-IDF + MultinomialNB)
 # -------------------------
 base_dir = os.path.dirname(__file__)
+weights_path = os.path.join(base_dir, "model_weights.json")
 
-model_path = os.path.join(base_dir, "model.pkl")
-vectorizer_path = os.path.join(base_dir, "vectorizer.pkl")
+if not os.path.exists(weights_path):
+    raise FileNotFoundError("❌ model_weights.json not found. Run backend/model.py first.")
 
-# Safety check
-if not os.path.exists(model_path) or not os.path.exists(vectorizer_path):
-    raise FileNotFoundError("❌ model.pkl or vectorizer.pkl not found. Run training first.")
+with open(weights_path, "r", encoding="utf-8") as f:
+    MODEL_WEIGHTS = json.load(f)
 
-model = joblib.load(model_path)
-vectorizer = joblib.load(vectorizer_path)
+CLASSES = MODEL_WEIGHTS["classes"]
+CLASS_LOG_PRIOR = MODEL_WEIGHTS["class_log_prior"]
+FEATURE_LOG_PROB = MODEL_WEIGHTS["feature_log_prob"]
+VOCABULARY = MODEL_WEIGHTS["vocabulary"]
+IDF = MODEL_WEIGHTS["idf"]
+TOKEN_RE = re.compile(MODEL_WEIGHTS.get("token_pattern", r"(?u)\b\w\w+\b"))
 
-print("✅ Model and vectorizer loaded successfully")
+print("✅ Model weights loaded successfully")
+
+
+def predict_category(msg):
+    """Predict SOS category using TF-IDF + MultinomialNB without numpy/sklearn."""
+    counts = Counter(TOKEN_RE.findall(msg))
+    tfidf = {}
+    for token, count in counts.items():
+        idx = VOCABULARY.get(token)
+        if idx is not None:
+            tfidf[idx] = count * IDF[idx]
+
+    norm = math.sqrt(sum(val * val for val in tfidf.values()))
+    if norm > 0.0:
+        for idx in tfidf:
+            tfidf[idx] /= norm
+
+    best_idx = 0
+    best_score = None
+    for class_idx in range(len(CLASSES)):
+        log_probs = FEATURE_LOG_PROB[class_idx]
+        score = CLASS_LOG_PRIOR[class_idx] + sum(
+            val * log_probs[idx] for idx, val in tfidf.items()
+        )
+        if best_score is None or score > best_score:
+            best_score = score
+            best_idx = class_idx
+
+    return CLASSES[best_idx]
+
 
 # -------------------------
 # Classification Function
 # -------------------------
 def classify(message):
     msg = message.lower()
-
-    vec = vectorizer.transform([msg])
-    category = model.predict(vec)[0]
+    category = predict_category(msg)
 
     # 🔥 Simple severity logic (you can upgrade later)
     if any(word in msg for word in ["bleeding", "fire", "attack", "accident", "help urgently"]):
