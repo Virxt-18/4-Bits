@@ -38,7 +38,7 @@ export default function Loading({ onFinish }) {
     };
 
     const img = new Image();
-    img.src = "/images/bg.jpg";
+    img.src = "https://i.ibb.co/bgp0SPPs/bg.jpg";
 
     let timeoutId = setTimeout(runProgress, 1200); // fallback if image is slow
 

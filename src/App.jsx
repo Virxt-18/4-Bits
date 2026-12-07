@@ -7,6 +7,8 @@ import AuthorityDashboard from "./pages/AuthorityDashboard";
 import NotFound from "./pages/NotFound";
 import { createContext, useContext, useEffect, useState, useRef } from "react";
 import Lenis from "lenis";
+import gsap from "gsap";
+import { ScrollTrigger } from "gsap/ScrollTrigger";
 import { AuthProvider } from "./context/AuthContext";
 import ProtectedRoute from "./routes/ProtectedRoute";
 import PublicRoute from "./routes/PublicRoute";
@@ -41,6 +43,8 @@ function App() {
 
     window.scrollTo(0, 0);
 
+    gsap.registerPlugin(ScrollTrigger);
+
     const lenis = new Lenis({
       duration: 1.2,
       easing: (t) => Math.min(1, 1.001 - Math.pow(2, -10 * t)),
@@ -50,6 +54,7 @@ function App() {
       touchMultiplier: 2,
     });
 
+    lenis.on("scroll", ScrollTrigger.update);
     lenisRef.current = lenis;
 
     let animationFrameId;

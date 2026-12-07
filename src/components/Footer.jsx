@@ -1,17 +1,45 @@
-import { Shield, Mail, Phone, MapPin } from "lucide-react";
+import { useEffect, useRef } from "react";
+import { gsap } from "gsap";
+import { ScrollTrigger } from "gsap/ScrollTrigger";
+import { Mail, Phone, MapPin } from "lucide-react";
 import { useTranslation } from "react-i18next";
+
+gsap.registerPlugin(ScrollTrigger);
 
 const Footer = () => {
   const { t } = useTranslation();
+  const footerRef = useRef(null);
+
+  useEffect(() => {
+    const ctx = gsap.context(() => {
+      gsap.from(".footer-reveal", {
+        y: 26,
+        opacity: 0,
+        duration: 0.75,
+        stagger: 0.09,
+        ease: "power3.out",
+        clearProps: "transform,opacity",
+        scrollTrigger: {
+          trigger: footerRef.current,
+          start: "top 90%",
+          once: true,
+        },
+      });
+    }, footerRef);
+
+    return () => ctx.revert();
+  }, []);
+
   return (
     <footer
+      ref={footerRef}
       id="contact"
-      className="bg-gradient-card overflow-hidden border-t border-border/50"
+      className="relative bg-gradient-card overflow-hidden border-t border-cyan-400/15"
     >
       <div className="container mx-auto px-4 py-16">
         <div className="grid md:grid-cols-2 lg:grid-cols-4 gap-10">
           {/* Brand */}
-          <div className="lg:col-span-1">
+          <div className="footer-reveal lg:col-span-1">
             <div className="flex items-center gap-3 mb-4">
               <div className="relative">
                 <div className="absolute inset-0 bg-primary/30 blur-lg rounded-full" />
@@ -29,7 +57,7 @@ const Footer = () => {
           </div>
 
           {/* Quick Links */}
-          <div>
+          <div className="footer-reveal">
             <h4 className="font-display font-semibold text-foreground mb-4">
               {t("ql")}
             </h4>
@@ -48,7 +76,7 @@ const Footer = () => {
           </div>
 
           {/* Resources */}
-          <div>
+          <div className="footer-reveal">
             <h4 className="font-display font-semibold text-foreground mb-4">
               {t("res")}
             </h4>
@@ -67,7 +95,7 @@ const Footer = () => {
           </div>
 
           {/* Contact */}
-          <div>
+          <div className="footer-reveal">
             <h4 className="font-display font-semibold text-foreground mb-4">
               {t("ql")}
             </h4>

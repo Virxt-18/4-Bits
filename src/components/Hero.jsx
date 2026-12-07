@@ -35,11 +35,10 @@ export default function Hero() {
   const mobileContentRef = useRef(null);
 
   useEffect(() => {
-    // Background zoom ONLY (does not affect layout)
-    if (desktopContentRef.current && bgLayerRef.current) {
-      gsap.to(
-        bgLayerRef.current,
-        {
+    const ctx = gsap.context(() => {
+      // Background zoom ONLY (does not affect layout)
+      if (desktopContentRef.current && bgLayerRef.current) {
+        gsap.to(bgLayerRef.current, {
           scale: 1.15,
           ease: "power2.out",
           transformOrigin: "center center",
@@ -48,14 +47,11 @@ export default function Hero() {
             start: "top top",
             end: "+=400",
             scrub: true,
-          }
-        }
-      );
+          },
+        });
 
-      // Content float upward (transform-only, no reflow)
-      gsap.to(
-        desktopContentRef.current,
-        {
+        // Content float upward (transform-only, no reflow)
+        gsap.to(desktopContentRef.current, {
           y: -120,
           ease: "power2.out",
           scrollTrigger: {
@@ -63,20 +59,20 @@ export default function Hero() {
             start: "top top",
             end: "bottom top",
             scrub: true,
-          }
-        }
-      );
-    }
+          },
+        });
+      }
+    }, bgLayerRef);
 
     return () => {
-      ScrollTrigger.getAll().forEach(trigger => trigger.kill());
+      ctx.revert();
     };
   }, []);
 
   return (
     <>
       <div ref={bgLayerRef} className="hero-bg w-screen h-screen relative
-              bg-[url('images/bg.jpg')]
+              bg-[url('https://i.ibb.co/bgp0SPPs/bg.jpg')]
               bg-cover
               bg-no-repeat bg-bottom
               overflow-hidden flex items-center justify-center
