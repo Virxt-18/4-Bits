@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { signOut } from "firebase/auth";
 import { auth, db } from "../firebase";
@@ -108,6 +108,8 @@ const Dashboard = () => {
   const [sosSending, setSosSending] = useState(false);
   const [sosError, setSosError] = useState("");
   const [sosSuccess, setSosSuccess] = useState(false);
+  const [sosLocationError, setSosLocationError] = useState("");
+  const [locatingForSos, setLocatingForSos] = useState(false);
   const [reportOpen, setReportOpen] = useState(false);
   const [reportSending, setReportSending] = useState(false);
   const [reportError, setReportError] = useState("");
@@ -172,26 +174,104 @@ const Dashboard = () => {
     return unsubscribe;
   }, [navigate]);
 
-  const requestLocation = () => {
+  const getPositionPromise = (options) =>
+    new Promise((resolve, reject) => {
+      navigator.geolocation.getCurrentPosition(resolve, reject, options);
+    });
+
+  const formatGeolocationError = (err) => {
+    if (err?.code === 1) {
+      return "Location access was denied. Please enable location on your device and allow location access for this website, then try again.";
+    }
+    if (err?.code === 2) {
+      return "Device location is turned off or unavailable. Please turn on location services and allow access for this website.";
+    }
+    if (err?.code === 3) {
+      return "Location request timed out. Please make sure location is enabled and allow access to send SOS.";
+    }
+    return "Unable to retrieve your location. Please turn on location services and grant website access.";
+  };
+
+  const requestLocationAsync = useCallback(async () => {
     if (!navigator.geolocation) {
-      setError("Geolocation is not supported by your browser");
-      return;
+      const msg = "Geolocation is not supported by your browser.";
+      setError(msg);
+      throw new Error(msg);
     }
 
-    navigator.geolocation.getCurrentPosition(
-      (position) => {
-        const { latitude, longitude } = position.coords;
-        setLocation([latitude, longitude]);
-        setError("");
-      },
-      (err) => {
-        setError(
-          "Unable to retrieve your location. Please enable location services.",
-        );
-        console.error("Geolocation error:", err);
-      },
-    );
-  };
+    try {
+      let position;
+      try {
+        position = await getPositionPromise({
+          enableHighAccuracy: true,
+          timeout: 10000,
+          maximumAge: 0,
+        });
+      } catch (firstErr) {
+        if (firstErr?.code === 1) throw firstErr;
+        // Retry with standard accuracy in case GPS lock timed out indoors
+        position = await getPositionPromise({
+          enableHighAccuracy: false,
+          timeout: 8000,
+          maximumAge: 0,
+        });
+      }
+
+      const { latitude, longitude } = position.coords;
+      if (!Number.isFinite(latitude) || !Number.isFinite(longitude)) {
+        throw new Error("Received invalid coordinates from device location.");
+      }
+
+      const coords = [latitude, longitude];
+      setLocation(coords);
+      setError("");
+      setSosLocationError("");
+      return coords;
+    } catch (err) {
+      const friendlyMsg =
+        err instanceof Error && err.message && !("code" in err)
+          ? err.message
+          : formatGeolocationError(err);
+      setError(friendlyMsg);
+      console.error("Geolocation error:", err);
+      throw new Error(friendlyMsg);
+    }
+  }, []);
+
+  const requestLocation = useCallback(() => {
+    requestLocationAsync().catch(() => {});
+  }, [requestLocationAsync]);
+
+  // Automatically re-check coordinates if the user grants permission while the SOS modal is open
+  useEffect(() => {
+    if (!sosOpen || location || !navigator.permissions?.query) return;
+
+    let permStatus;
+    let cancelled = false;
+
+    navigator.permissions
+      .query({ name: "geolocation" })
+      .then((status) => {
+        if (cancelled) return;
+        permStatus = status;
+        if (status.state === "granted") {
+          requestLocationAsync().catch(() => {});
+        }
+        status.onchange = () => {
+          if (!cancelled && status.state === "granted") {
+            requestLocationAsync().catch(() => {});
+          }
+        };
+      })
+      .catch(() => {});
+
+    return () => {
+      cancelled = true;
+      if (permStatus) {
+        permStatus.onchange = null;
+      }
+    };
+  }, [sosOpen, location, requestLocationAsync]);
 
   const startTracking = () => {
     if (!navigator.geolocation) {
@@ -234,6 +314,30 @@ const Dashboard = () => {
     }
   };
 
+  const handleRequestLocationForSos = async () => {
+    setLocatingForSos(true);
+    setSosLocationError("");
+    try {
+      const coords = await requestLocationAsync();
+      return coords;
+    } catch (locErr) {
+      setSosLocationError(locErr.message);
+      return null;
+    } finally {
+      setLocatingForSos(false);
+    }
+  };
+
+  const handleOpenSosModal = () => {
+    setSosOpen(true);
+    setSosError("");
+    setSosSuccess(false);
+    setSosLocationError("");
+    if (!location) {
+      handleRequestLocationForSos();
+    }
+  };
+
   const sendSOS = async () => {
     console.log(user);
     if (!user) {
@@ -242,17 +346,37 @@ const Dashboard = () => {
       return;
     }
 
-    console.log("Sending SOS alert to MongoDB...");
-    setSosSending(true);
     setSosError("");
     setSosSuccess(false);
+    setSosLocationError("");
+
+    let activeLocation = location;
+    const hasCoords =
+      Array.isArray(activeLocation) &&
+      Number.isFinite(activeLocation[0]) &&
+      Number.isFinite(activeLocation[1]);
+
+    if (!hasCoords) {
+      activeLocation = await handleRequestLocationForSos();
+      if (
+        !Array.isArray(activeLocation) ||
+        !Number.isFinite(activeLocation[0]) ||
+        !Number.isFinite(activeLocation[1])
+      ) {
+        // Keep SOS modal open and ask user to enable/grant location before sending
+        return;
+      }
+    }
+
+    console.log("Sending SOS alert...");
+    setSosSending(true);
 
     try {
       const alertData = {
         uid: user.uid,
         email: user.email || null,
-        message: message, // 🔥 ADD THIS LINE
-        latlon: location ? `${location[0]}:${location[1]}` : null,
+        message: message,
+        latlon: `${activeLocation[0]}:${activeLocation[1]}`,
         time: serverTimestamp(),
         status: "active",
       };
@@ -355,11 +479,7 @@ const Dashboard = () => {
             </button>
             <button
               type="button"
-              onClick={() => {
-                setSosOpen(true);
-                setSosError("");
-                setSosSuccess(false);
-              }}
+              onClick={handleOpenSosModal}
               className="flex items-center gap-2 bg-red-700 hover:bg-red-800 px-6 py-3 rounded-lg transition shadow-[0_0_20px_rgba(239,68,68,0.4)] font-semibold"
               title="Send SOS Alert"
             >
@@ -401,7 +521,10 @@ const Dashboard = () => {
           onClose={() => setSosOpen(false)}
           onConfirm={sendSOS}
           sending={sosSending}
-          hasLocation={!!location}
+          locating={locatingForSos}
+          location={location}
+          locationError={sosLocationError}
+          onRequestLocation={handleRequestLocationForSos}
           message={message}
           setMessage={setMessage}
         />
@@ -665,11 +788,19 @@ const SosModal = ({
   onClose,
   onConfirm,
   sending,
-  hasLocation,
+  locating,
+  location,
+  locationError,
+  onRequestLocation,
   message,
   setMessage,
 }) => {
   if (!open) return null;
+  const hasLocation =
+    Array.isArray(location) &&
+    Number.isFinite(location[0]) &&
+    Number.isFinite(location[1]);
+
   return (
     <div className="fixed inset-0 z-9999 flex items-center justify-center">
       <div className="absolute inset-0 bg-black/60" onClick={onClose} />
@@ -679,10 +810,37 @@ const SosModal = ({
           <h4 className="text-lg font-semibold">Confirm SOS Alert</h4>
         </div>
         <p className="text-gray-300 mb-4">
-          This will send an emergency alert with your account details
-          {hasLocation ? " and current location" : ""}. Only use this if you are
-          in danger.
+          This will send an emergency alert with your account details and live
+          GPS coordinates. Only use this if you are in danger.
         </p>
+
+        {hasLocation ? (
+          <div className="mb-4 rounded-lg border border-emerald-500/40 bg-emerald-500/10 px-3 py-2 text-xs text-emerald-300 flex items-center gap-2">
+            <MapPin className="w-4 h-4 shrink-0" />
+            <span>
+              Location ready: {location[0].toFixed(5)}, {location[1].toFixed(5)}
+            </span>
+          </div>
+        ) : (
+          <div className="mb-4 rounded-lg border border-amber-500/50 bg-amber-500/10 p-3 text-sm text-amber-200">
+            <p className="font-semibold text-amber-300 mb-1">
+              Location access is required to send SOS
+            </p>
+            <p className="text-xs text-amber-100/90 mb-3">
+              {locationError ||
+                "Please turn on device location and allow location permission for this website so your latitude and longitude can be sent."}
+            </p>
+            <button
+              type="button"
+              onClick={onRequestLocation}
+              disabled={locating || sending}
+              className="inline-flex items-center gap-2 px-3 py-1.5 rounded-md bg-amber-500 hover:bg-amber-600 text-slate-950 font-semibold text-xs disabled:opacity-60 transition"
+            >
+              <Navigation className="w-3.5 h-3.5" />
+              {locating ? "Requesting Location..." : "Enable & Allow Location"}
+            </button>
+          </div>
+        )}
 
         <textarea
           placeholder="Describe your emergency..."
@@ -694,7 +852,7 @@ const SosModal = ({
           <button
             type="button"
             onClick={onClose}
-            disabled={sending}
+            disabled={sending || locating}
             className="px-4 py-2 rounded-lg bg-gray-700 hover:bg-gray-800 disabled:opacity-60"
           >
             Cancel
@@ -702,10 +860,16 @@ const SosModal = ({
           <button
             type="button"
             onClick={onConfirm}
-            disabled={sending}
+            disabled={sending || locating}
             className="px-4 py-2 rounded-lg bg-red-600 hover:bg-red-700 disabled:opacity-60 font-semibold"
           >
-            {sending ? "Sending..." : "Send SOS"}
+            {locating
+              ? "Getting Location..."
+              : sending
+                ? "Sending..."
+                : hasLocation
+                  ? "Send SOS"
+                  : "Allow Location & Send SOS"}
           </button>
         </div>
       </div>

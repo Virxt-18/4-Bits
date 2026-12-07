@@ -1,8 +1,22 @@
 import { db } from "../firebase";
 import { collection, addDoc } from "firebase/firestore";
 
+function hasValidLatLon(latlon) {
+  if (typeof latlon !== "string" || !latlon.includes(":")) return false;
+  const parts = latlon.split(":");
+  if (parts.length !== 2) return false;
+  const [lat, lon] = parts.map(Number);
+  return Number.isFinite(lat) && Number.isFinite(lon);
+}
+
 export const sendSOSAlert = async (alertData) => {
   try {
+    if (!hasValidLatLon(alertData?.latlon)) {
+      throw new Error(
+        "Location access is required. Please enable location services and allow access before sending SOS."
+      );
+    }
+
     // 🔥 STEP 1: Send to ML backend
     const mlRes = await fetch("/api/sos", {
       method: "POST",
